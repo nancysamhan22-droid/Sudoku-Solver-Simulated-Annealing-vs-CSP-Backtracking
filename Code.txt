@@ -1,0 +1,784 @@
+import random
+import math
+import copy
+import time
+#Nancy Samhan 1230926 sec 1
+#Lina Hamad 1231412   sec 1
+from math import pow
+global iterationsWithoutHueristics
+global MRV_iterations
+global LCV_iterations
+global MRV_LCV_iterations
+global SA_iterations
+iterationsWithoutHueristics = 0
+MRV_iterations = 0
+LCV_iterations = 0
+MRV_LCV_iterations = 0
+SA_iterations = 0
+
+def pattern(r, c, base):
+    side = base * base
+    return (base * (r % base) + r // base + c) % side 
+
+def shuffle(s):
+    return random.sample(s, len(s))
+
+def fillGrid(grid_size):
+    base = int(grid_size ** 0.5)
+    rBase = range(base)
+
+    shuffled_g_for_rows = shuffle(rBase)
+    shuffled_r_for_rows = shuffle(rBase)
+    rows = []
+    for g in shuffled_g_for_rows:
+        for r in shuffled_r_for_rows:
+            rows.append(g * base + r)
+
+    shuffled_g_for_cols = shuffle(rBase)
+    shuffled_r_for_cols = shuffle(rBase)
+    cols = []
+    for g in shuffled_g_for_cols:
+        for c in shuffled_r_for_cols:
+            cols.append(g * base + c)
+
+    nums = shuffle(list(range(1, grid_size + 1)))
+    grid = []
+    for r in rows:
+        row = []
+        for c in cols:
+            row.append(nums[pattern(r, c, base)])
+        grid.append(row)
+    return grid
+
+def removeCells(grid, cells_to_remove, grid_size):
+    count = cells_to_remove
+    while count != 0:
+        i = random.randint(0, grid_size - 1)
+        j = random.randint(0, grid_size - 1)
+        if grid[i][j] != 0:
+            grid[i][j] = 0
+            count -= 1
+    return grid
+
+def generateFullSadukoGrid(dificulty,grid, grid_size):
+    # grid = fillGrid(grid_size)
+    if dificulty == 'easy':
+        cells_to_remove = int(0.45 * (grid_size * grid_size)) 
+    elif dificulty == 'medium':
+        cells_to_remove = int(0.48 * (grid_size * grid_size))
+    elif dificulty == 'hard':
+        cells_to_remove = int(0.50 * (grid_size * grid_size)) 
+    else:
+        cells_to_remove = 45
+    grid = removeCells(grid, cells_to_remove, grid_size)
+    return grid
+
+def printGrid(grid):
+    grid_size = len(grid)
+    box_size = int(grid_size ** 0.5)
+    for i in range(grid_size):
+        if i % box_size == 0 and i != 0:
+            print("-" * (grid_size * 2 + box_size - 1))
+        for j in range(grid_size):
+            if j % box_size == 0 and j != 0:
+                print("|", end=" ")
+            print(grid[i][j] if grid[i][j] != 0 else ".", end=" ")
+        print()
+
+def isThere(grid, row, col, num):
+    n = len(grid)
+    box_size = int(n ** 0.5)
+
+  
+    for x in range(n):
+        if grid[row][x] == num or grid[x][col] == num:
+            return True
+
+    startRow = row - row % box_size
+    startCol = col - col % box_size
+    for i in range(box_size):
+        for j in range(box_size):
+            if grid[i + startRow][j + startCol] == num:
+                return True
+    return False
+
+def domainForEachCell(grid, row, col):
+    if grid[row][col] != 0:
+        return []
+    n = len(grid)
+    domain = []
+    for num in range(1, n + 1):
+        if not isThere(grid, row, col, num):
+            domain.append(num)
+    return domain
+
+def MRV(grid):
+    n = len(grid)
+    min_domain_size = n + 1
+    cell = (-1, -1)
+    for i in range(n):
+        for j in range(n):
+            if grid[i][j] == 0:
+                domain = domainForEachCell(grid, i, j)
+                if 0 < len(domain) < min_domain_size:
+                    min_domain_size = len(domain)
+                    cell = (i, j)
+    return cell
+
+def neighbors(grid, row, col):
+    n = len(grid)
+    box_size = int(n ** 0.5)
+    neighbor_cells = set()
+
+    for x in range(n):
+        if grid[row][x] == 0 and x != col:
+            neighbor_cells.add((row, x))
+        if grid[x][col] == 0 and x != row:
+            neighbor_cells.add((x, col))
+
+    startRow = row - row % box_size
+    startCol = col - col % box_size
+    for i in range(box_size):
+        for j in range(box_size):
+            r, c = i + startRow, j + startCol
+            if grid[r][c] == 0 and (r, c) != (row, col):
+                neighbor_cells.add((r, c))
+    return neighbor_cells
+
+def LCV(grid, row, col):
+    domain = domainForEachCell(grid, row, col)
+    lcv_list = []
+    neighbor_cells = neighbors(grid, row, col)
+
+    for num in domain:
+        count = 0  
+        for (r, c) in neighbor_cells:
+            neighbor_domain = domainForEachCell(grid, r, c)
+            if num in neighbor_domain: 
+                count += 1      
+        
+        lcv_list.append((num, count))
+    
+    lcv_list.sort(key=lambda x: x[1])  
+    final_lcv = [num for num, _ in lcv_list]
+    return final_lcv
+
+
+def backtrack_MRV(grid):
+    
+    global MRV_iterations
+    
+    n = len(grid)
+    cell = MRV(grid)
+    if cell == (-1, -1): # All cells are filled
+        for i in range(n):
+            for j in range(n):
+                if grid[i][j] == 0:
+                    return False
+        return True
+
+    row, col = cell 
+    domain = domainForEachCell(grid, row, col)
+    if not domain:
+        return False
+
+    for num in domain:
+        grid[row][col] = num
+        MRV_iterations += 1
+        if backtrack_MRV(grid):
+            return True
+        grid[row][col] = 0 # backtrack
+    return False
+
+def firstEmptyCell(grid):
+    n = len(grid)
+    for r in range(n):
+        for c in range(n):
+            if grid[r][c] == 0:
+                return (r, c)
+    return (-1, -1)
+
+def backtrack_LCV(grid):
+    global LCV_iterations
+    n = len(grid)
+    row, col = firstEmptyCell(grid)
+    if (row, col) == (-1, -1):
+        return True
+
+    values = LCV(grid, row, col)
+    if not values:
+        return False
+
+    for num in values:
+        grid[row][col] = num
+        LCV_iterations += 1
+        if backtrack_LCV(grid):
+            return True
+        grid[row][col] = 0
+
+    return False
+
+def solveSudoku_MRV(grid):
+    if backtrack_MRV(grid):
+        return grid
+
+def solveSudoku_LCV(grid):
+    if backtrack_LCV(grid):
+        return grid
+    
+def backtrackWithoutHueristics(grid):
+    global iterationsWithoutHueristics
+    n = len(grid)
+    row, col = firstEmptyCell(grid)
+    if (row, col) == (-1, -1):
+        return True
+
+    domain = domainForEachCell(grid, row, col)
+    if not domain:
+        return False
+
+    for num in domain:
+        grid[row][col] = num
+        iterationsWithoutHueristics += 1
+        if backtrackWithoutHueristics(grid):
+            return True
+        grid[row][col] = 0
+
+    return False
+def solveSudokuWithoutHueristics(grid):
+    if backtrackWithoutHueristics(grid):
+        return grid
+def backtrack_MRV_LCV(grid):
+    global MRV_LCV_iterations
+    
+    n = len(grid)
+    cell = MRV(grid)
+    if cell == (-1, -1): # All cells are filled
+        for i in range(n):
+            for j in range(n):
+                if grid[i][j] == 0:
+                    return False
+        return True
+
+    row, col = cell 
+    values = LCV(grid, row, col)
+    if not values:
+        return False
+
+    for num in values:
+        grid[row][col] = num
+        MRV_LCV_iterations += 1
+        if backtrack_MRV_LCV(grid):
+            return True
+        grid[row][col] = 0 # backtrack
+    return False
+def solveSudoku_MRV_LCV(grid):
+    if backtrack_MRV_LCV(grid):
+        return grid
+
+
+def initializeSABoxes(grid, fixed, size):
+    BOX = int(math.sqrt(size))
+
+    for br in range(0, size, BOX):
+        for bc in range(0, size, BOX):
+
+            present = [False] * (size + 1)  # present[v] = True if v already in box
+
+            # collect fixed numbers in this box
+            for r in range(br, br + BOX):
+                for c in range(bc, bc + BOX):
+                    v = grid[r][c]
+                    if v != 0:
+                        present[v] = True
+
+            # build missing numbers list
+            missing = []
+            for v in range(1, size + 1):
+                if not present[v]:
+                    missing.append(v)
+
+            # shuffle missing numbers
+            random.shuffle(missing)
+
+            # fill non-fixed (zero) cells in this box
+            idx = 0
+            for r in range(br, br + BOX):
+                for c in range(bc, bc + BOX):
+                    if not fixed[r][c]:
+                        grid[r][c] = missing[idx]
+                        idx += 1
+    return grid                    
+
+def Objective_function_SA(grid, size, value, boxIndex):
+    conflicts = 0
+    K = int(pow(size, 0.5))
+    startRow = (boxIndex // K) * K
+    startCol = (boxIndex % K) * K
+
+    c = 0
+    r = 0
+
+    for i in range(startRow, startRow + K):
+        for j in range(startCol, startCol + K):
+            if grid[i][j] == value:
+                c = i
+                r = j
+
+    BoxCount = 0
+    for i in range(startRow, startRow + K):
+        for j in range(startCol, startCol + K):
+            if grid[i][j] == value:
+                c = i
+                r = j
+                BoxCount+=1
+
+    conflicts += BoxCount - 1
+
+
+    rowCount = 0
+    for i in range(size):
+        if grid[c][i] == value:
+            rowCount += 1
+
+    conflicts += rowCount - 1
+
+    colCount = 0
+    for j in range(size):
+        if grid[j][r] == value:
+            colCount += 1
+
+    conflicts += colCount - 1
+
+    return conflicts
+
+def coolingSchedule(T, alpha):
+    return T * alpha
+
+
+def SA(grid,fixed ,size):
+    global SA_iterations
+    Temp = float(input("Enter initial Temp :\n"))
+    alpha = float(input("Enter alpha of Temp :\n"))
+
+    Tmin = 1e-4
+    while Temp > Tmin:
+        if isValid(grid, size):
+            return grid
+        
+        rng = random.Random()
+        boxIndex = rng.randint(0, size-1)
+        value1 = 1 + rng.randint(0, size-1)
+        value2 = value1
+        while value1 == value2:
+            value2 = 1 + rng.randint(0, size-1)
+        
+        K = int(pow(size, 0.5))
+        startRow = (boxIndex // K) * K
+        startCol = (boxIndex % K) * K
+
+        conf1 = 0
+        conf2 = 0
+        idxOfV1 = [0, 0]
+        idxOfV2 = [0, 0]
+
+        for i in range(startRow, startRow + K):
+            for j in range(startCol, startCol + K):
+                if grid[i][j] == value1:
+                    conf1 = Objective_function_SA(grid, size, value1, boxIndex)
+                    idxOfV1[0] = i
+                    idxOfV1[1] = j
+                elif grid[i][j] == value2:
+                    conf2 = Objective_function_SA(grid, size, value2, boxIndex)
+                    idxOfV2[0] = i
+                    idxOfV2[1] = j
+        
+        if fixed[ idxOfV1[0]][idxOfV1[1]] == True or fixed[ idxOfV2[0]][idxOfV2[1]] == True:
+            Temp = coolingSchedule(Temp, alpha)
+            SA_iterations += 1
+            continue
+
+
+        E_current = conf1 + conf2
+
+        T = grid[idxOfV1[0]][idxOfV1[1]]
+        grid[idxOfV1[0]][idxOfV1[1]] = grid[idxOfV2[0]][idxOfV2[1]]
+        grid[idxOfV2[0]][idxOfV2[1]] = T
+
+        conf1 = Objective_function_SA(grid, size, value1, boxIndex)
+        conf2 = Objective_function_SA(grid, size, value2, boxIndex)
+        E_next = conf1 + conf2
+
+        delta_E = E_current - E_next
+
+        if delta_E <= 0:
+            probability = math.exp(delta_E / Temp)
+            r = rng.random()  # 0.0 <= r < 1.0
+            if probability <= r:
+                T = grid[idxOfV1[0]][idxOfV1[1]]
+                grid[idxOfV1[0]][idxOfV1[1]] = grid[idxOfV2[0]][idxOfV2[1]]
+                grid[idxOfV2[0]][idxOfV2[1]] = T
+
+        Temp = coolingSchedule(Temp, alpha)
+        SA_iterations += 1
+    return grid
+
+def isValid(grid, size):
+    BOX = int(pow(size, 0.5))
+
+    boxIndex = 0
+    for br in range(0, size, BOX):
+        for bc in range(0, size, BOX):
+
+            for r in range(br, br + BOX):
+                for c in range(bc, bc + BOX):
+                    if Objective_function_SA(grid, size, grid[r][c], boxIndex) > 0:
+                        return False
+
+            boxIndex += 1
+
+    return True
+
+def PrintViolations(grid, size):
+    BOX = int(pow(size, 0.5))
+    numOfViolations = 0
+    boxIndex = 0
+
+    for br in range(0, size, BOX):
+        for bc in range(0, size, BOX):
+
+            for r in range(br, br + BOX):
+                for c in range(bc, bc + BOX):
+
+                    for i in range(size):
+                        if grid[r][i] == grid[r][c]:
+                            if c < i:
+                                numOfViolations += 1
+                                print(
+                                    "Violation " + str(numOfViolations) +
+                                    " : is number " + str(grid[r][c]) +
+                                    ", in box number " + str(boxIndex) +
+                                    " at row " + str(r) +
+                                    " at col " + str(c) +
+                                    " -- (in row)."
+                                )
+
+                    for j in range(size):
+                        if grid[j][c] == grid[r][c]:
+                            if r < j:
+                                numOfViolations += 1
+                                print(
+                                    "Violation " + str(numOfViolations) +
+                                    " : is number " + str(grid[r][c]) +
+                                    ", in box number " + str(boxIndex) +
+                                    " at row " + str(r) +
+                                    " at col " + str(c) +
+                                    "--(in col) ."
+                                )
+
+                    K = int(pow(size, 0.5))
+                    startRow = (boxIndex // K) * K
+                    startCol = (boxIndex % K) * K
+
+                    for i in range(startRow, startRow + K):
+                        for j in range(startCol, startCol + K):
+                            if grid[i][j] == grid[r][c]:
+                                if not (r == i and c == j):
+                                    if r < i or c < j:
+                                        numOfViolations += 1
+                                        print(
+                                            "Violation " + str(numOfViolations) +
+                                            " : is number " + str(grid[r][c]) +
+                                            ", in box number " + str(boxIndex) +
+                                            " at row " + str(r) +
+                                            " at col " + str(c) +
+                                            "--(in the same box) ."
+                                        )
+
+                # // System.out.println("Violation "+numOfViolations +" : is number "+ grid[r][c]+", in box number "+boxIndex+" at row "+r+" col "+c+".");
+            boxIndex += 1
+
+    print("total number of violations: " + str(numOfViolations))
+    
+
+if __name__ == "__main__":
+     
+    if __name__ == "__main__":
+    # menu:
+     print("welcome to Lina & Nancy's Sudoku Solver :) ")
+     print("Enter the size of the Sudoku grid you want ;)") 
+     grid_size = int(input())
+     if math.isqrt(grid_size) ** 2 != grid_size:
+        print("Invalid grid size. Please enter a perfect square (e.g., 4, 9, 16).")
+        exit(1)
+
+    Nancy_Grid = fillGrid(grid_size)
+    print("Enter the difficulty level (easy/medium/hard):")
+    difficulty = input().strip().lower()
+    Lina_Grid = copy.deepcopy(Nancy_Grid)
+    Lina_Grid = generateFullSadukoGrid(difficulty, Lina_Grid, grid_size)
+    print("Generated Sudoku Puzzle:")
+    printGrid(Lina_Grid)
+    print("Select the algorithm to solve Sudoku:")
+    print("1. Constraint Satisfaction Problem (CSP) ")
+    print("2. Simulated Annealing (SA) ")
+    print("3. Both CSP and SA")
+        
+    choice = input("Enter your choice (1/2/3): ")
+        
+    if choice == '1':
+        CLina_Grid = copy.deepcopy(Lina_Grid)
+        
+        print("Select which Heuristics of CSP to solve Sudoku:")
+        print("1. Minimum Remaining Values (MRV)")
+        print("2. Least Constraining Value (LCV)")
+        print("3. MRV + LCV Combined")
+        CSP_choice = input("Enter your choice (1/2/3): ")
+        
+        print("\n" + "="*50)
+        print("First: Solving WITHOUT Heuristics...")
+        print("="*50)
+        without_heur_grid = copy.deepcopy(Lina_Grid)
+        without_start_time = time.time()
+        solved_without = solveSudokuWithoutHueristics(without_heur_grid)
+        without_end_time = time.time()
+        
+        if solved_without:
+            print("\nSolved Sudoku Puzzle WITHOUT Heuristics:")
+            printGrid(solved_without)
+            chck = isValid(solved_without, grid_size)
+            if chck:
+                print("The solution is valid.")
+                print("No violations in the solution.")
+                print(f"Without Heuristics - Iterations: {iterationsWithoutHueristics}")
+                print(f"Without Heuristics - Time: {without_end_time - without_start_time:.4f} seconds")
+            else:
+                print("The solution is not valid.")
+                PrintViolations(solved_without, grid_size)
+        
+        
+        print("\n" + "="*50)
+        print(f"Second: Solving WITH {['MRV', 'LCV', 'MRV+LCV'][int(CSP_choice)-1]}...")
+        print("="*50)
+        
+        if CSP_choice == '1':
+            mrv_start_time = time.time()
+            solved_grid_mrv = solveSudoku_MRV(CLina_Grid)
+            mrv_end_time = time.time()
+            if solved_grid_mrv:
+                print("\nSolved Sudoku Puzzle using MRV:")
+                printGrid(solved_grid_mrv)
+                chck = isValid(solved_grid_mrv, grid_size)
+                if chck:
+                    print("The solution is valid.")
+                    print("No violations in the solution.")
+                    print(f"MRV - Iterations: {MRV_iterations}")
+                    print(f"MRV - Time: {mrv_end_time - mrv_start_time:.4f} seconds")
+                else:
+                    print("The solution is not valid.")
+                    print("Violations in the solution:")
+                    PrintViolations(solved_grid_mrv, grid_size)
+                    print(f"MRV Iterations until convergence to the last state: {MRV_iterations}")
+                    print(f"MRV Time taken until convergence to the last state: {mrv_end_time - mrv_start_time:.4f} seconds")
+            
+            print("\n" + "="*50)
+            print("COMPARISON SUMMARY:")
+            print("="*50)
+            print(f"Without Heuristics - Iterations: {iterationsWithoutHueristics:6d}  Time: {without_end_time - without_start_time:.4f}s")
+            print(f"MRV Heuristic      - Iterations: {MRV_iterations:6d}  Time: {mrv_end_time - mrv_start_time:.4f}s")
+            improvement = ((iterationsWithoutHueristics - MRV_iterations) / iterationsWithoutHueristics * 100) if iterationsWithoutHueristics > 0 else 0
+            print(f"Improvement: {improvement:.2f}% fewer iterations")
+            print("="*50)
+                
+        elif CSP_choice == '2':
+            lcv_start_time = time.time()
+            solved_grid_lcv = solveSudoku_LCV(CLina_Grid)
+            lcv_end_time = time.time()
+            if solved_grid_lcv:
+                print("\nSolved Sudoku Puzzle using LCV:")
+                printGrid(solved_grid_lcv)
+                chck = isValid(solved_grid_lcv, grid_size)
+                if chck:
+                    print("The solution is valid.")
+                    print("No violations in the solution.")
+                    print(f"LCV - Iterations: {LCV_iterations}")
+                    print(f"LCV - Time: {lcv_end_time - lcv_start_time:.4f} seconds")
+                else:
+                    print("The solution is not valid.")
+                    print("Violations in the solution:")
+                    PrintViolations(solved_grid_lcv, grid_size)
+                    print(f"LCV Iterations until convergence to the last state: {LCV_iterations}")
+                    print(f"LCV Time taken until convergence to the last state: {lcv_end_time - lcv_start_time:.4f} seconds")
+            
+            print("\n" + "="*50)
+            print("COMPARISON SUMMARY:")
+            print("="*50)
+            print(f"Without Heuristics - Iterations: {iterationsWithoutHueristics:6d}  Time: {without_end_time - without_start_time:.4f}s")
+            print(f"LCV Heuristic      - Iterations: {LCV_iterations:6d}  Time: {lcv_end_time - lcv_start_time:.4f}s")
+            improvement = ((iterationsWithoutHueristics - LCV_iterations) / iterationsWithoutHueristics * 100) if iterationsWithoutHueristics > 0 else 0
+            print(f"Improvement: {improvement:.2f}% fewer iterations")
+            print("="*50)
+                    
+        elif CSP_choice == '3':
+            mrv_lcv_start_time = time.time()
+            solved_grid_combined = solveSudoku_MRV_LCV(CLina_Grid)
+            mrv_lcv_end_time = time.time()
+            if solved_grid_combined:
+                print("\nSolved Sudoku Puzzle using MRV + LCV Combined:")
+                printGrid(solved_grid_combined)
+                chck = isValid(solved_grid_combined, grid_size)
+                if chck:
+                    print("The solution is valid.")
+                    print("No violations in the solution.")
+                    print(f"MRV+LCV - Iterations: {MRV_LCV_iterations}")
+                    print(f"MRV+LCV - Time: {mrv_lcv_end_time - mrv_lcv_start_time:.4f} seconds")
+                else:
+                    print("The solution is not valid.")
+                    print("Violations in the solution:")
+                    PrintViolations(solved_grid_combined, grid_size)
+                    print(f"MRV+LCV Iterations until convergence to the last state: {MRV_LCV_iterations}")
+                    print(f"MRV+LCV Time taken until convergence to the last state: {mrv_lcv_end_time - mrv_lcv_start_time:.4f} seconds")
+            
+            print("\n" + "="*50)
+            print("COMPARISON SUMMARY:")
+            print("="*50)
+            print(f"Without Heuristics - Iterations: {iterationsWithoutHueristics:6d}  Time: {without_end_time - without_start_time:.4f}s")
+            print(f"MRV+LCV Combined   - Iterations: {MRV_LCV_iterations:6d}  Time: {mrv_lcv_end_time - mrv_lcv_start_time:.4f}s")
+            improvement = ((iterationsWithoutHueristics - MRV_LCV_iterations) / iterationsWithoutHueristics * 100) if iterationsWithoutHueristics > 0 else 0
+            print(f"Improvement: {improvement:.2f}% fewer iterations")
+            print("="*50)
+                    
+    elif choice == '2':
+        fixed = [[False for _ in range(grid_size)] for _ in range(grid_size)]
+        for i in range(grid_size):
+            for j in range(grid_size):
+                if Lina_Grid[i][j] == 0:
+                    fixed[i][j] = False
+                else: 
+                    fixed[i][j] = True
+
+        CNancy_Grid = initializeSABoxes(copy.deepcopy(Lina_Grid), fixed, grid_size)
+        print("Shuffled Sudoku Puzzle:")
+        printGrid(CNancy_Grid)
+        sa_start_time = time.time()
+        solved_grid_sa = SA(CNancy_Grid, fixed, grid_size)
+        sa_end_time = time.time()
+        print("\nSolved Sudoku Puzzle using SA:")
+        printGrid(solved_grid_sa)
+        chck = isValid(solved_grid_sa, grid_size)
+        if chck:
+            print("The solution is valid.")
+            print("No violations in the solution.")
+            print(f"SA Iterations until convergence: {SA_iterations}")
+            print(f"SA Time taken until convergence: {sa_end_time - sa_start_time:.4f} seconds")
+        else:
+            print("The solution is not valid.")
+            print("Violations in the solution:")
+            PrintViolations(solved_grid_sa, grid_size)
+            print(f"SA Iterations until convergence to the last state: {SA_iterations}")
+            print(f"SA Time taken until convergence to the last state: {sa_end_time - sa_start_time:.4f} seconds")
+            
+    elif choice == '3': 
+        CLina_Grid = copy.deepcopy(Lina_Grid)
+        CCLina_Grid = copy.deepcopy(Lina_Grid)
+        CCCLina_Grid = copy.deepcopy(Lina_Grid)
+        
+        print("\n" + "="*50)
+        print("Solving WITHOUT Heuristics...")
+        print("="*50)
+        without_start_time = time.time()
+        solved_without = solveSudokuWithoutHueristics(CLina_Grid)
+        without_end_time = time.time()
+        if solved_without:
+            print("\nSolved Sudoku Puzzle WITHOUT Heuristics:")
+            printGrid(solved_without)
+            chck = isValid(solved_without, grid_size)
+            if chck:
+                print("The solution is valid.")
+                print(f"Without Heuristics - Iterations: {iterationsWithoutHueristics}")
+                print(f"Without Heuristics - Time: {without_end_time - without_start_time:.4f} seconds")
+        
+        print("\n" + "="*50)
+        print("Solving with MRV...")
+        print("="*50)
+        mrv_start_time = time.time()
+        solved_grid_mrv = solveSudoku_MRV(CCLina_Grid)
+        mrv_end_time = time.time()
+        if solved_grid_mrv:
+            print("\nSolved Sudoku Puzzle using MRV:")
+            printGrid(solved_grid_mrv)
+            chck = isValid(solved_grid_mrv, grid_size)
+            if chck:
+                print("The solution is valid.")
+                print(f"MRV - Iterations: {MRV_iterations}")
+                print(f"MRV - Time: {mrv_end_time - mrv_start_time:.4f} seconds")
+        
+        print("\n" + "="*50)
+        print("Solving with LCV...")
+        print("="*50)
+        lcv_start_time = time.time()
+        solved_grid_lcv = solveSudoku_LCV(CCCLina_Grid)
+        lcv_end_time = time.time()
+        if solved_grid_lcv:
+            print("\nSolved Sudoku Puzzle using LCV:")
+            printGrid(solved_grid_lcv)
+            chck = isValid(solved_grid_lcv, grid_size)
+            if chck:
+                print("The solution is valid.")
+                print(f"LCV - Iterations: {LCV_iterations}")
+                print(f"LCV - Time: {lcv_end_time - lcv_start_time:.4f} seconds")
+        
+        CCCCLina_Grid = copy.deepcopy(Lina_Grid)
+        print("\n" + "="*50)
+        print("Solving with MRV+LCV Combined...")
+        print("="*50)
+        mrv_lcv_start_time = time.time()
+        solved_grid_combined = solveSudoku_MRV_LCV(CCCCLina_Grid)
+        mrv_lcv_end_time = time.time()
+        if solved_grid_combined:
+            print("\nSolved Sudoku Puzzle using MRV+LCV:")
+            printGrid(solved_grid_combined)
+            chck = isValid(solved_grid_combined, grid_size)
+            if chck:
+                print("The solution is valid.")
+                print(f"MRV+LCV - Iterations: {MRV_LCV_iterations}")
+                print(f"MRV+LCV - Time: {mrv_lcv_end_time - mrv_lcv_start_time:.4f} seconds")
+        
+        print("\n" + "="*50)
+        print("Solving with Simulated Annealing...")
+        print("="*50)
+        fixed = [[False for _ in range(grid_size)] for _ in range(grid_size)]
+        for i in range(grid_size):
+            for j in range(grid_size):
+                if Lina_Grid[i][j] == 0:
+                    fixed[i][j] = False
+                else: 
+                    fixed[i][j] = True
+        
+        CNancy_Grid = initializeSABoxes(copy.deepcopy(Lina_Grid), fixed, grid_size)
+        print("Shuffled Sudoku Puzzle:")
+        printGrid(CNancy_Grid)
+        sa_start_time = time.time()
+        solved_grid_sa = SA(CNancy_Grid, fixed, grid_size)
+        sa_end_time = time.time()
+        print("\nSolved Sudoku Puzzle using SA:")
+        printGrid(solved_grid_sa)
+        chck = isValid(solved_grid_sa, grid_size)
+        if chck:
+            print("The solution is valid.")
+            print(f"SA - Iterations: {SA_iterations}")
+            print(f"SA - Time: {sa_end_time - sa_start_time:.4f} seconds")
+        else:
+            print("The solution is not valid.")
+            PrintViolations(solved_grid_sa, grid_size)
+        
+        print("\n" + "="*60)
+        print("FINAL COMPARISON SUMMARY - ALL ALGORITHMS:")
+        print("="*60)
+        print(f"Without Heuristics - Iterations: {iterationsWithoutHueristics:6d}  Time: {without_end_time - without_start_time:.4f}s")
+        print(f"MRV Only           - Iterations: {MRV_iterations:6d}  Time: {mrv_end_time - mrv_start_time:.4f}s")
+        print(f"LCV Only           - Iterations: {LCV_iterations:6d}  Time: {lcv_end_time - lcv_start_time:.4f}s")
+        print(f"MRV+LCV Combined   - Iterations: {MRV_LCV_iterations:6d}  Time: {mrv_lcv_end_time - mrv_lcv_start_time:.4f}s")
+        print(f"Simulated Annealing- Iterations: {SA_iterations:6d}  Time: {sa_end_time - sa_start_time:.4f}s")
+        print("="*60)
+        
